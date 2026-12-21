@@ -4,8 +4,8 @@ from ollama import Client
 import pyttsx3
 
 # --- CONFIGURATION ---
-MODEL_NAME = "qwen2.5-coder:1.5b" # Fast and logical for routing
-client = Client(host='http://localhost:11434')
+MODEL_NAME = "qwen2.5-instruct:1.5b" # Chat/instruct model for routing and chat
+client = Client(host='http://localhost:8000') # hailo-ollama, not standard Ollama (11434)
 
 # Initialize TTS
 engine = pyttsx3.init()

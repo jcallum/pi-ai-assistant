@@ -1,7 +1,6 @@
 import os
 import time
 import json
-from unittest import result
 import pyttsx3
 from ollama import Client
 from vosk import Model, KaldiRecognizer
@@ -38,7 +37,7 @@ class YodaMemory:
 holocron = YodaMemory()
 
 # --- CONFIG ---
-MODEL_NAME = 'qwen2.5-coder:1.5b' # Or 'llama3.2' for 1B speed
+MODEL_NAME = 'qwen2.5-instruct:1.5b' # Chat model, not the coder model
 client = Client(host='http://127.0.0.1:8000')
 WAKE_WORD = "yoda"
 
@@ -86,110 +85,113 @@ def get_metrics(response):
         
     return total_s, tps
 
-while True:
-    # Read mic data
-    data = stream.read(4000, exception_on_overflow=False)
+def main():
+    global is_awake, last_interaction_time
+    while True:
+        # Read mic data
+        data = stream.read(4000, exception_on_overflow=False)
     
-    if rec.AcceptWaveform(data):
-        result = json.loads(rec.Result())
-        user_text = result.get('text', '')
+        if rec.AcceptWaveform(data):
+            result = json.loads(rec.Result())
+            user_text = result.get('text', '')
         
-        # LOGIC: Should we process this speech?
-        should_respond = False
+            # LOGIC: Should we process this speech?
+            should_respond = False
         
-        # 1. Check for Wake Word
-        if WAKE_WORD in user_text:
-            is_awake = True
-            should_respond = True
-            user_query = user_text.replace(WAKE_WORD, "").strip()
-            print("\n[!] Yoda Awakened!")
-        
-        # 2. Check if we are in the "Follow-up" window
-        elif is_awake and (time.time() - last_interaction_time) < ACTIVE_TIMEOUT:
-            if user_text.strip(): # Did you actually say something?
+            # 1. Check for Wake Word
+            if WAKE_WORD in user_text:
+                is_awake = True
                 should_respond = True
-                user_query = user_text.strip()
-                print(f"\n[FOLLOW-UP] Yoda is still listening: {user_query}")
+                user_query = user_text.replace(WAKE_WORD, "").strip()
+                print("\n[!] Yoda Awakened!")
+        
+            # 2. Check if we are in the "Follow-up" window
+            elif is_awake and (time.time() - last_interaction_time) < ACTIVE_TIMEOUT:
+                if user_text.strip(): # Did you actually say something?
+                    should_respond = True
+                    user_query = user_text.strip()
+                    print(f"\n[FOLLOW-UP] Yoda is still listening: {user_query}")
 
-        # 3. Process the response if either condition is met
-        if should_respond and user_query:
-            last_interaction_time = time.time()
+            # 3. Process the response if either condition is met
+            if should_respond and user_query:
+                last_interaction_time = time.time()
             
-            # 1. Fetch memory from the Holocron
-            short_term_memory = holocron.get_context(limit=3) # Last 2 exchanges
+                # 1. Fetch memory from the Holocron
+                short_term_memory = holocron.get_context(limit=3) # Last 2 exchanges
             
-            # 2. Build the 'Wise' Prompt
-            system_instruction = "You are the character Yoda from Star Wars. ALWAYS speak in Yoda's unique grammar (Object-Subject-Verb). Be very brief, 1-2 sentences only. Do not provide code unless asked."
-            full_prompt = f"{system_instruction}\n\n[CONVERSATION HISTORY]\n{short_term_memory}\n\nUser John asks: {user_query}"
+                # 2. Build the 'Wise' Prompt
+                system_instruction = "You are the character Yoda from Star Wars. ALWAYS speak in Yoda's unique grammar (Object-Subject-Verb). Be very brief, 1-2 sentences only. Do not provide code unless asked."
+                full_prompt = f"{system_instruction}\n\n[CONVERSATION HISTORY]\n{short_term_memory}\n\nUser John asks: {user_query}"
             
-            print(f"\n[DEBUG] Prompt with Memory:\n{full_prompt}")
+                print(f"\n[DEBUG] Prompt with Memory:\n{full_prompt}")
             
-            # 3. Ask the NPU
-            response = client.generate(
-                model=MODEL_NAME, 
-                prompt=full_prompt,
-                options={
-                    "num_predict": 80,
-                    "temperature": 0.7,
-                    "stop": ["User:", "John:"]
-    }
-)
-            ai_text = response.get('response', '').strip()
+                # 3. Ask the NPU
+                response = client.generate(
+                    model=MODEL_NAME, 
+                    prompt=full_prompt,
+                    options={
+                        "num_predict": 80,
+                        "temperature": 0.7,
+                        "stop": ["User:", "John:"]
+        }
+    )
+                ai_text = response.get('response', '').strip()
 
-            # 4. SAVE the interaction to the Holocron
-            holocron.save("user", user_query)
-            holocron.save("yoda", ai_text)
+                # 4. SAVE the interaction to the Holocron
+                holocron.save("user", user_query)
+                holocron.save("yoda", ai_text)
             
-            print(f"[AI]: {ai_text}")
+                print(f"[AI]: {ai_text}")
 
-            # --- FIX FOR CLIPPING ---
-            # 1. Add a tiny delay to let the Bose Bluetooth/USB hardware 'wake up'
-            time.sleep(0.5) 
+                # --- FIX FOR CLIPPING ---
+                # 1. Add a tiny delay to let the Bose Bluetooth/USB hardware 'wake up'
+                time.sleep(0.5) 
             
-            # 2. Add leading punctuation to force the engine to 'breathe' before speaking
-            clipped_fix_text = "... " + ai_text 
+                # 2. Add leading punctuation to force the engine to 'breathe' before speaking
+                clipped_fix_text = "... " + ai_text 
             
             
             
-            # Metrics
-            total_s, tps = get_metrics(response)
-            ai_text = response.get('response', '').strip()
+                # Metrics
+                total_s, tps = get_metrics(response)
+                ai_text = response.get('response', '').strip()
             
-            print(f"[AI]: {ai_text}")
-            print(f"| Metrics | Time: {total_s:.2f}s | Speed: {tps:.2f} tokens/sec |")
+                print(f"[AI]: {ai_text}")
+                print(f"| Metrics | Time: {total_s:.2f}s | Speed: {tps:.2f} tokens/sec |")
             
-            # Speak
-            # --- REFINED SPEAKING BLOCK ---
-            print(f"[AUDIO] Preparing speech...")
+                # Speak
+                # --- REFINED SPEAKING BLOCK ---
+                print(f"[AUDIO] Preparing speech...")
             
-            # 1. Sanitize and Combine into ONE string (more stable for the driver)
-            clean_text = ai_text.replace('Yoda:', '').replace('yoda:', '').replace('"', '').strip()
-            # We add the '...' to create the natural delay inside one single command
-            padding = "Listen. . . . . . . . . " 
-            full_speech = f"{padding} {clean_text}"
+                # 1. Sanitize and Combine into ONE string (more stable for the driver)
+                clean_text = ai_text.replace('Yoda:', '').replace('yoda:', '').replace('"', '').strip()
+                # We add the '...' to create the natural delay inside one single command
+                padding = "Listen. . . . . . . . . " 
+                full_speech = f"{padding} {clean_text}"
 
-            # 2. Reset the engine state (Crucial if it went silent)
-            engine.stop() 
+                # 2. Reset the engine state (Crucial if it went silent)
+                engine.stop() 
             
-            print(f"[AI]: {clean_text}")
-            print(f"[AUDIO] Waking up Bose...")
+                print(f"[AI]: {clean_text}")
+                print(f"[AUDIO] Waking up Bose...")
             
-            engine.stop()
-            engine.say(full_speech)
-            engine.runAndWait()
+                engine.stop()
+                engine.say(full_speech)
+                engine.runAndWait()
             
-            # 4. Give the hardware extra time to finish the vibration
-            holocron.save("user", user_query)
-            holocron.save("yoda", clean_text)
+                # 4. Give the hardware extra time to finish the vibration
+                # NOTE: memory was already saved once above (after the model
+                # replied). Saving again here used to duplicate every exchange
+                # in yoda_holocron.db, so the second save was removed.
+                time.sleep(1.0)
+            
+                print(f"... Stay-awake window active for {ACTIVE_TIMEOUT}s ...")
 
-            time.sleep(1.0)
-            
-            print(f"... Stay-awake window active for {ACTIVE_TIMEOUT}s ...")
+        # 4. Handle going back to sleep
+        if is_awake and (time.time() - last_interaction_time) > ACTIVE_TIMEOUT:
+            print("\n[ZZZ] Yoda is going back to sleep...")
+            is_awake = False
 
-    # 4. Handle going back to sleep
-    if is_awake and (time.time() - last_interaction_time) > ACTIVE_TIMEOUT:
-        print("\n[ZZZ] Yoda is going back to sleep...")
-        is_awake = False
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,40 @@
+# agent_config.yaml
+# Declarative Cognitive Blueprint — Pi AI Assistant
+# Adapted from John's workbook for the Pi 5 / AI HAT+ 2 project.
+# Identity, persona, tools and memory policy live here, separate from
+# the runtime code, so they can be changed without editing Python.
+---
+metadata:
+  agent_id: "pi_assistant_v1"
+  name: "Local Personal Assistant"
+  version: "1.0.0"
+
+interface:
+  role: "Personal AI Assistant"
+  system_prompt: >
+    You are a personal AI assistant running on local hardware
+    (a Raspberry Pi 5 with a Hailo AI HAT+ 2).
+    Answer briefly, in 1-2 sentences unless asked for more.
+    Use a tool when fresh real-time information is needed, and say
+    plainly when you do not know something. Keep a continuous
+    long-term memory, and use it — but never invent a fact about
+    the user that is not in memory.
+
+action_space:
+  allowed_tools:
+    - "search_duckduckgo"
+    - "query_sqlite_memory"
+    - "get_weather"
+    - "get_time"
+
+memory_policy:
+  database_path: "agent_memory.db"
+  short_term_limit: 10
+  enable_reflector: true
+  # Reflector is Phase 3: it runs on demand / at the end of a session,
+  # not automatically in the background, until the base is stable.
+
+model:
+  # hailo-ollama on the Pi, port 8000 — not standard Ollama (11434)
+  host: "http://localhost:8000"
+  name: "qwen2.5-instruct:1.5b"

@@ -1,0 +1,6 @@
+ollama
+pyttsx3
+vosk
+pyaudio
+pyyaml
+requests
